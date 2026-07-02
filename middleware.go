@@ -146,6 +146,7 @@ func (mw *TraefikGeoIP2) ServeHTTP(reqWr http.ResponseWriter, req *http.Request)
 		res = &GeoIPResult{
 			country:    coalesce(mw.privateIPCountry, Unknown),
 			region:     coalesce(mw.privateIPRegion, Unknown),
+			regionName: Unknown,
 			city:       coalesce(mw.privateIPCity, Unknown),
 			postalCode: coalesce(mw.privateIPPostalCode, Unknown),
 		}
@@ -156,19 +157,20 @@ func (mw *TraefikGeoIP2) ServeHTTP(reqWr http.ResponseWriter, req *http.Request)
 		mw.mu.RUnlock()
 
 		if currentLookup == nil {
-			res = &GeoIPResult{country: Unknown, region: Unknown, city: Unknown, postalCode: Unknown}
+			res = &GeoIPResult{country: Unknown, region: Unknown, regionName: Unknown, city: Unknown, postalCode: Unknown}
 		} else {
 			var err error
 			res, err = currentLookup(net.ParseIP(ipStr))
 			if err != nil {
 				log.Printf("[geoip2] lookup failed: ip=%s, err=%v", ipStr, err)
-				res = &GeoIPResult{country: Unknown, region: Unknown, city: Unknown, postalCode: Unknown}
+				res = &GeoIPResult{country: Unknown, region: Unknown, regionName: Unknown, city: Unknown, postalCode: Unknown}
 			}
 		}
 	}
 
 	req.Header.Set(CountryHeader, res.country)
 	req.Header.Set(RegionHeader, res.region)
+	req.Header.Set(RegionNameHeader, res.regionName)
 	req.Header.Set(CityHeader, res.city)
 	req.Header.Set(PostalCodeHeader, res.postalCode)
 	req.Header.Set(IPAddressHeader, ipStr)

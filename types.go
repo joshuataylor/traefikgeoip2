@@ -18,6 +18,8 @@ const (
 	CountryHeader = "X-GeoIP2-Country"
 	// RegionHeader carries the ISO 3166-2 subdivision code.
 	RegionHeader = "X-GeoIP2-Region"
+	// RegionNameHeader carries the English subdivision name.
+	RegionNameHeader = "X-GeoIP2-Region-Name"
 	// CityHeader carries the English city name.
 	CityHeader = "X-GeoIP2-City"
 	// PostalCodeHeader carries the postal/ZIP code.
@@ -35,6 +37,7 @@ const (
 type GeoIPResult struct {
 	country    string
 	region     string
+	regionName string
 	city       string
 	postalCode string
 }
@@ -53,6 +56,7 @@ func CreateCityDBLookup(rdr *geoip2.CityReader) LookupGeoIP2 {
 		retval := GeoIPResult{
 			country:    rec.Country.ISOCode,
 			region:     Unknown,
+			regionName: Unknown,
 			city:       Unknown,
 			postalCode: Unknown,
 		}
@@ -61,6 +65,9 @@ func CreateCityDBLookup(rdr *geoip2.CityReader) LookupGeoIP2 {
 		}
 		if rec.Subdivisions != nil {
 			retval.region = rec.Subdivisions[0].ISOCode
+			if regionName, ok := rec.Subdivisions[0].Names["en"]; ok {
+				retval.regionName = regionName
+			}
 		}
 		if rec.Postal.Code != "" {
 			retval.postalCode = rec.Postal.Code
@@ -80,6 +87,7 @@ func CreateCountryDBLookup(rdr *geoip2.CountryReader) LookupGeoIP2 {
 		return &GeoIPResult{
 			country:    rec.Country.ISOCode,
 			region:     Unknown,
+			regionName: Unknown,
 			city:       Unknown,
 			postalCode: Unknown,
 		}, nil
