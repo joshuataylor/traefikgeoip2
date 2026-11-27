@@ -16,10 +16,28 @@ import (
 	"github.com/IncSW/geoip2"
 )
 
-// ResetLookup is kept for backwards compatibility with existing tests.
-// The lookup function is now per-instance; each New() call creates a fresh state.
+// ResetLookup forgets every database loaded so far, so the next New() or
+// reload reads its file again.
 func ResetLookup() {
-	// no-op: lookup state is no longer global
+	dbCacheMu.Lock()
+	defer dbCacheMu.Unlock()
+	dbCache = map[string]*cachedDB{}
+}
+
+// dbCache holds each database loaded so far, keyed by type and path, so every
+// middleware instance using a file shares one copy. Traefik creates an
+// instance for each router that uses the middleware and rebuilds them all on
+// every configuration change (with the Docker provider, any container start or
+// stop), and without this each of those read the whole file into memory again.
+var (
+	dbCacheMu sync.Mutex
+	dbCache   = map[string]*cachedDB{}
+)
+
+type cachedDB struct {
+	lookup  LookupGeoIP2
+	modTime time.Time
+	size    int64
 }
 
 // Config the plugin configuration.
@@ -239,14 +257,46 @@ func (mw *TraefikGeoIP2) maybeReloadDB() {
 	log.Printf("[geoip2] DB reloaded: path=%s, modtime=%s", mw.dbPath, newModTime.Format(time.RFC3339))
 }
 
-// loadDB reads the mmdb at path, with the reader dbType names or, if that's
-// empty, the one its file name names (see resolveDBType), and returns an initialised LookupGeoIP2 together with the file's
-// modification time.
+// loadDB returns the lookup for the mmdb at dbPath, read with the reader dbType
+// names or, if that's empty, the one its file name names (see resolveDBType),
+// together with the file's modification time. It reuses the copy in dbCache
+// while the file's modification time and size are unchanged.
+func loadDB(dbPath, dbType string) (LookupGeoIP2, time.Time, error) {
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("stat %s: %w", dbPath, err)
+	}
+
+	kind, err := resolveDBType(dbPath, dbType)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+
+	key := kind + ":" + dbPath
+
+	dbCacheMu.Lock()
+	defer dbCacheMu.Unlock()
+
+	if c, ok := dbCache[key]; ok && c.modTime.Equal(info.ModTime()) && c.size == info.Size() {
+		return c.lookup, c.modTime, nil
+	}
+
+	lkup, err := readDB(dbPath, kind)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+
+	dbCache[key] = &cachedDB{lookup: lkup, modTime: info.ModTime(), size: info.Size()}
+
+	return lkup, info.ModTime(), nil
+}
+
+// readDB reads the mmdb at dbPath with the reader for kind.
 //
 // The underlying IncSW library can panic on malformed or truncated files.
-// loadDB recovers from any such panic and returns it as a regular error so
+// readDB recovers from any such panic and returns it as a regular error so
 // callers never have to worry about it.
-func loadDB(dbPath, dbType string) (lkup LookupGeoIP2, modTime time.Time, retErr error) {
+func readDB(dbPath, kind string) (lkup LookupGeoIP2, retErr error) {
 	// Catch panics from the mmdb parser (e.g. corrupt or truncated file).
 	defer func() {
 		if r := recover(); r != nil {
@@ -254,31 +304,20 @@ func loadDB(dbPath, dbType string) (lkup LookupGeoIP2, modTime time.Time, retErr
 		}
 	}()
 
-	info, err := os.Stat(dbPath)
-	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("stat %s: %w", dbPath, err)
-	}
-	modTime = info.ModTime()
-
-	kind, err := resolveDBType(dbPath, dbType)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-
 	switch kind {
 	case dbTypeCity:
 		rdr, err := geoip2.NewCityReaderFromFile(dbPath)
 		if err != nil {
-			return nil, time.Time{}, fmt.Errorf("city reader %s: %w", dbPath, err)
+			return nil, fmt.Errorf("city reader %s: %w", dbPath, err)
 		}
-		return CreateCityDBLookup(rdr), modTime, nil
+		return CreateCityDBLookup(rdr), nil
 
 	default:
 		rdr, err := geoip2.NewCountryReaderFromFile(dbPath)
 		if err != nil {
-			return nil, time.Time{}, fmt.Errorf("country reader %s: %w", dbPath, err)
+			return nil, fmt.Errorf("country reader %s: %w", dbPath, err)
 		}
-		return CreateCountryDBLookup(rdr), modTime, nil
+		return CreateCountryDBLookup(rdr), nil
 	}
 }
 
