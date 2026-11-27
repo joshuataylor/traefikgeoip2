@@ -19,7 +19,7 @@ and
 - Country, region, city and **postal/ZIP code** enrichment via request headers
 - Configurable **private / LAN IP override** — skips the DB lookup entirely and returns
   operator-defined location values instead
-- New `X-GeoIP2-PrivateIP` header flags whether the lookup was performed or bypassed
+- New `X-GeoIP2-IsPrivate` header flags whether the lookup was performed or bypassed
 - **File-based access log** — one structured line per request, written to a separate log file
 - **Hot-reload** — Traefik periodically checks whether the `.mmdb` file has been replaced
   on disk and swaps in the new reader transparently, with no restart required
@@ -29,18 +29,20 @@ and
 
 ---
 
-## Response Headers
+## Request headers
 
-The following headers are set on every request passed through this middleware:
+The following headers are set on every request passed through this middleware, for the service behind it.
+They replace any copy the client sent, so the service can trust them.
 
 | Header | Description |
 |---|---|
 | `X-GeoIP2-Country` | ISO 3166-1 alpha-2 country code (e.g. `DE`). `XX` if unknown. |
 | `X-GeoIP2-Region` | ISO 3166-2 subdivision code (e.g. `BW`). `XX` if unknown or Country DB. |
+| `X-GeoIP2-Region-Name` | English subdivision name (e.g. `Bavaria`). `XX` if unknown or Country DB. |
 | `X-GeoIP2-City` | English city name (e.g. `Stuttgart`). `XX` if unknown or Country DB. |
 | `X-GeoIP2-PostalCode` | Postal / ZIP code (e.g. `70173`). `XX` if unknown or Country DB. |
 | `X-GeoIP2-IPAddress` | Resolved client IP that was used for the lookup. |
-| `X-GeoIP2-PrivateIP` | `true` when the IP is private/LAN/loopback and no DB lookup was done. |
+| `X-GeoIP2-IsPrivate` | `true` when the IP is private/LAN/loopback and no DB lookup was done. |
 
 > **Note:** Postal codes are only available with a `GeoLite2-City.mmdb` or `GeoIP2-City.mmdb`
 > database. The Country DB always returns `XX` for region, city and postal code.
@@ -207,7 +209,7 @@ golangci-lint run
 ### v2.1.0
 
 - **New:** `X-GeoIP2-PostalCode` header (populated from `GeoLite2-City.mmdb`)
-- **New:** `X-GeoIP2-PrivateIP` header — `true` when IP is private/LAN/loopback
+- **New:** `X-GeoIP2-IsPrivate` header — `true` when IP is private/LAN/loopback
 - **New:** Private IP override via `privateIPCountry` / `privateIPRegion` / `privateIPCity` / `privateIPPostalCode` config fields — private IPs now skip the DB lookup entirely instead of generating lookup errors
 - **New:** `logFilePath` config field — structured per-request log file
 - **New:** `dbRefreshInterval` config field — hot-reload of the `.mmdb` file without Traefik restart
