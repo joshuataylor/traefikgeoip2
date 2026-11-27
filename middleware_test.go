@@ -121,6 +121,7 @@ func TestGeoIPFromRemoteAddr(t *testing.T) {
 	inst.ServeHTTP(httptest.NewRecorder(), req)
 	assertHeader(t, req, mw.CountryHeader, "DE")
 	assertHeader(t, req, mw.RegionHeader, "BY")
+	assertHeader(t, req, mw.RegionNameHeader, "Bavaria")
 	assertHeader(t, req, mw.CityHeader, "Munich")
 	assertHeader(t, req, mw.IPAddressHeader, ValidIP)
 	assertHeader(t, req, mw.PrivateIPHeader, "false")

@@ -63,7 +63,7 @@ func CreateCityDBLookup(rdr *geoip2.CityReader) LookupGeoIP2 {
 		if city, ok := rec.City.Names["en"]; ok {
 			retval.city = city
 		}
-		if rec.Subdivisions != nil {
+		if len(rec.Subdivisions) > 0 {
 			retval.region = rec.Subdivisions[0].ISOCode
 			if regionName, ok := rec.Subdivisions[0].Names["en"]; ok {
 				retval.regionName = regionName
