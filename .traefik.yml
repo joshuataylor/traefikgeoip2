@@ -8,6 +8,7 @@ import: github.com/traefik-plugins/traefikgeoip2
 
 testData:
   dbPath: 'GeoLite2-Country.mmdb'
+  dbType: ''
   preferXForwardedForHeader: false
   privateIPCountry: 'XX'
   privateIPRegion: 'XX'

@@ -189,6 +189,64 @@ func TestGeoIPCountryDB(t *testing.T) {
 	assertHeader(t, req, mw.IPAddressHeader, ValidIP)
 }
 
+// copyDB copies src into a temporary directory as name and returns the path.
+func copyDB(t *testing.T, src, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read %s: %v", src, err)
+	}
+	dst := t.TempDir() + "/" + name
+	if err := os.WriteFile(dst, data, 0o600); err != nil {
+		t.Fatalf("write %s: %v", dst, err)
+	}
+	return dst
+}
+
+func TestDBTypeFromLowercaseFileName(t *testing.T) {
+	cfg := mw.CreateConfig()
+	cfg.DBPath = copyDB(t, countryDB, "dbip-country-lite-2026-11.mmdb")
+	inst := newInstance(t, cfg)
+
+	req := httptest.NewRequest(http.MethodGet, localhost, nil)
+	req.RemoteAddr = ValidIP + portSuffix
+	inst.ServeHTTP(httptest.NewRecorder(), req)
+
+	assertHeader(t, req, mw.CountryHeader, "DE")
+}
+
+func TestDBTypeOverridesFileName(t *testing.T) {
+	cfg := mw.CreateConfig()
+	cfg.DBPath = copyDB(t, cityDB, "geo.mmdb")
+	cfg.DBType = "city"
+	inst := newInstance(t, cfg)
+
+	req := httptest.NewRequest(http.MethodGet, localhost, nil)
+	req.RemoteAddr = ValidIP + portSuffix
+	inst.ServeHTTP(httptest.NewRecorder(), req)
+
+	assertHeader(t, req, mw.CountryHeader, "DE")
+	assertHeader(t, req, mw.CityHeader, "Munich")
+}
+
+func TestDBTypeUnknownLeavesLookupOff(t *testing.T) {
+	for _, tc := range []struct{ name, dbType string }{
+		{"geo.mmdb", ""},
+		{"geo.mmdb", "asn"},
+	} {
+		cfg := mw.CreateConfig()
+		cfg.DBPath = copyDB(t, countryDB, tc.name)
+		cfg.DBType = tc.dbType
+		inst := newInstance(t, cfg)
+
+		req := httptest.NewRequest(http.MethodGet, localhost, nil)
+		req.RemoteAddr = ValidIP + portSuffix
+		inst.ServeHTTP(httptest.NewRecorder(), req)
+
+		assertHeader(t, req, mw.CountryHeader, mw.Unknown)
+	}
+}
+
 // — Postal code ———————————————————————————————————————————————————————————————
 
 // TestPostalCodeCityDB verifies that a postal code header is present when using

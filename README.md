@@ -108,7 +108,8 @@ spec:
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `dbPath` | `string` | `GeoLite2-Country.mmdb` | **Required.** Path to the MaxMind `.mmdb` database file inside the container. The filename must contain either `City` or `Country` so the correct reader is selected. |
+| `dbPath` | `string` | `GeoLite2-Country.mmdb` | **Required.** Path to the MaxMind `.mmdb` database file inside the container. Unless `dbType` is set, the file name must contain `city` or `country` (any case) so the correct reader is selected. |
+| `dbType` | `string` | _(from the file name)_ | `City` or `Country` (any case), for a database whose file name says neither. Any MaxMind-format database works, e.g. the [db-ip lite](https://db-ip.com/db/lite.php) files. |
 | `preferXForwardedForHeader` | `bool` | `false` | Use the first IP from `X-Forwarded-For` instead of `RemoteAddr`. Enable when Traefik is behind a proxy such as Cloudflare. |
 | `privateIPCountry` | `string` | `XX` | ISO 3166-1 alpha-2 country code to return for private/LAN/loopback IPs. |
 | `privateIPRegion` | `string` | `XX` | ISO 3166-2 region code to return for private/LAN/loopback IPs. |

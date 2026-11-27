@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,11 @@ func ResetLookup() {
 type Config struct {
 	// DBPath is the path to the MaxMind GeoIP2/GeoLite2 .mmdb database file.
 	DBPath string `json:"dbPath,omitempty"`
+
+	// DBType picks the reader: "City" or "Country" (any case). If empty, it comes
+	// from the file name, which must then contain "city" or "country" (any case),
+	// so a db-ip file such as dbip-country-lite-2026-11.mmdb works without it.
+	DBType string `json:"dbType,omitempty"`
 
 	// PreferXForwardedForHeader uses the first IP in X-Forwarded-For instead of RemoteAddr.
 	// Enable this when Traefik sits behind a proxy (e.g. Cloudflare).
@@ -79,6 +85,7 @@ type TraefikGeoIP2 struct {
 	mu                sync.RWMutex
 	lookup            LookupGeoIP2
 	dbPath            string
+	dbType            string
 	dbModTime         time.Time
 	lastChecked       time.Time
 	dbRefreshInterval time.Duration
@@ -109,11 +116,12 @@ func New(_ context.Context, next http.Handler, cfg *Config, name string) (http.H
 		privateIPPostalCode:       cfg.PrivateIPPostalCode,
 		logger:                    fileLogger,
 		dbPath:                    cfg.DBPath,
+		dbType:                    cfg.DBType,
 		dbRefreshInterval:         time.Duration(cfg.DBRefreshInterval) * time.Second,
 	}
 
 	// --- Initial DB load -------------------------------------------------
-	lkup, modTime, err := loadDB(cfg.DBPath)
+	lkup, modTime, err := loadDB(cfg.DBPath, cfg.DBType)
 	if err != nil {
 		log.Printf("[geoip2] DB init failed (requests will use Unknown): db=%s, name=%s, err=%v",
 			cfg.DBPath, name, err)
@@ -212,7 +220,7 @@ func (mw *TraefikGeoIP2) maybeReloadDB() {
 		return // File unchanged.
 	}
 
-	newLookup, newModTime, err := loadDB(mw.dbPath)
+	newLookup, newModTime, err := loadDB(mw.dbPath, mw.dbType)
 	if err != nil {
 		log.Printf("[geoip2] DB reload failed: path=%s, err=%v", mw.dbPath, err)
 		return
@@ -222,14 +230,14 @@ func (mw *TraefikGeoIP2) maybeReloadDB() {
 	log.Printf("[geoip2] DB reloaded: path=%s, modtime=%s", mw.dbPath, newModTime.Format(time.RFC3339))
 }
 
-// loadDB reads the mmdb at path, detects its type (City vs Country) from the
-// filename, and returns an initialised LookupGeoIP2 together with the file's
+// loadDB reads the mmdb at path, with the reader dbType names or, if that's
+// empty, the one its file name names (see resolveDBType), and returns an initialised LookupGeoIP2 together with the file's
 // modification time.
 //
 // The underlying IncSW library can panic on malformed or truncated files.
 // loadDB recovers from any such panic and returns it as a regular error so
 // callers never have to worry about it.
-func loadDB(dbPath string) (lkup LookupGeoIP2, modTime time.Time, retErr error) {
+func loadDB(dbPath, dbType string) (lkup LookupGeoIP2, modTime time.Time, retErr error) {
 	// Catch panics from the mmdb parser (e.g. corrupt or truncated file).
 	defer func() {
 		if r := recover(); r != nil {
@@ -243,23 +251,53 @@ func loadDB(dbPath string) (lkup LookupGeoIP2, modTime time.Time, retErr error) 
 	}
 	modTime = info.ModTime()
 
-	switch {
-	case strings.Contains(dbPath, "City"):
+	kind, err := resolveDBType(dbPath, dbType)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+
+	switch kind {
+	case dbTypeCity:
 		rdr, err := geoip2.NewCityReaderFromFile(dbPath)
 		if err != nil {
 			return nil, time.Time{}, fmt.Errorf("city reader %s: %w", dbPath, err)
 		}
 		return CreateCityDBLookup(rdr), modTime, nil
 
-	case strings.Contains(dbPath, "Country"):
+	default:
 		rdr, err := geoip2.NewCountryReaderFromFile(dbPath)
 		if err != nil {
 			return nil, time.Time{}, fmt.Errorf("country reader %s: %w", dbPath, err)
 		}
 		return CreateCountryDBLookup(rdr), modTime, nil
+	}
+}
 
+const (
+	dbTypeCity    = "city"
+	dbTypeCountry = "country"
+)
+
+// resolveDBType returns dbTypeCity or dbTypeCountry: dbType if it's set,
+// else whichever of the two the file name contains, checking city first.
+func resolveDBType(dbPath, dbType string) (string, error) {
+	if dbType != "" {
+		switch kind := strings.ToLower(dbType); kind {
+		case dbTypeCity, dbTypeCountry:
+			return kind, nil
+		default:
+			return "", fmt.Errorf("dbType must be City or Country, not %q", dbType)
+		}
+	}
+
+	base := strings.ToLower(filepath.Base(dbPath))
+	switch {
+	case strings.Contains(base, dbTypeCity):
+		return dbTypeCity, nil
+	case strings.Contains(base, dbTypeCountry):
+		return dbTypeCountry, nil
 	default:
-		return nil, time.Time{}, fmt.Errorf("unknown DB type — filename must contain 'City' or 'Country': %s", dbPath)
+		return "", fmt.Errorf("can't tell the DB type of %s: set dbType, or use a file name containing City or Country", dbPath)
 	}
 }
 
