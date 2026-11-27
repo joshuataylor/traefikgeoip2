@@ -247,6 +247,41 @@ func TestDBTypeUnknownLeavesLookupOff(t *testing.T) {
 	}
 }
 
+func TestGeoIPFromIPHeader(t *testing.T) {
+	cfg := mw.CreateConfig()
+	cfg.DBPath = cityDB
+	cfg.IPHeader = "CF-Connecting-IP"
+	cfg.PreferXForwardedForHeader = true
+	inst := newInstance(t, cfg)
+
+	req := httptest.NewRequest(http.MethodGet, localhost, nil)
+	req.RemoteAddr = privateAddr
+	req.Header.Set("CF-Connecting-IP", " "+ValidIP+" ")
+	req.Header.Set(xForwardedFor, ValidIPNoCity)
+	inst.ServeHTTP(httptest.NewRecorder(), req)
+
+	assertHeader(t, req, mw.CityHeader, "Munich")
+	assertHeader(t, req, mw.IPAddressHeader, ValidIP)
+}
+
+func TestGeoIPIPHeaderFallsBackToRemoteAddr(t *testing.T) {
+	cfg := mw.CreateConfig()
+	cfg.DBPath = cityDB
+	cfg.IPHeader = "CF-Connecting-IP"
+	inst := newInstance(t, cfg)
+
+	for _, value := range []string{"", "not-an-ip"} {
+		req := httptest.NewRequest(http.MethodGet, localhost, nil)
+		req.RemoteAddr = ValidIP + portSuffix
+		if value != "" {
+			req.Header.Set("CF-Connecting-IP", value)
+		}
+		inst.ServeHTTP(httptest.NewRecorder(), req)
+
+		assertHeader(t, req, mw.IPAddressHeader, ValidIP)
+	}
+}
+
 // — Postal code ———————————————————————————————————————————————————————————————
 
 // TestPostalCodeCityDB verifies that a postal code header is present when using

@@ -36,6 +36,13 @@ type Config struct {
 	// Enable this when Traefik sits behind a proxy (e.g. Cloudflare).
 	PreferXForwardedForHeader bool `json:"preferXForwardedForHeader,omitempty"`
 
+	// IPHeader names a request header that holds the client address, set by a
+	// proxy in front of Traefik (e.g. CF-Connecting-IP). It wins over
+	// PreferXForwardedForHeader, and an empty or unparseable value falls back to
+	// RemoteAddr. Only set it when every request comes through that proxy,
+	// because a client reaching Traefik directly can send any value.
+	IPHeader string `json:"ipHeader,omitempty"`
+
 	// PrivateIPCountry is the ISO 3166-1 alpha-2 country code returned for private/LAN IPs.
 	// If empty, Unknown ("XX") is used.  Example: "DE"
 	PrivateIPCountry string `json:"privateIPCountry,omitempty"`
@@ -75,6 +82,7 @@ type TraefikGeoIP2 struct {
 	next                      http.Handler
 	name                      string
 	preferXForwardedForHeader bool
+	ipHeader                  string
 	privateIPCountry          string
 	privateIPRegion           string
 	privateIPCity             string
@@ -110,6 +118,7 @@ func New(_ context.Context, next http.Handler, cfg *Config, name string) (http.H
 		next:                      next,
 		name:                      name,
 		preferXForwardedForHeader: cfg.PreferXForwardedForHeader,
+		ipHeader:                  cfg.IPHeader,
 		privateIPCountry:          cfg.PrivateIPCountry,
 		privateIPRegion:           cfg.PrivateIPRegion,
 		privateIPCity:             cfg.PrivateIPCity,
@@ -143,7 +152,7 @@ func (mw *TraefikGeoIP2) ServeHTTP(reqWr http.ResponseWriter, req *http.Request)
 		mw.maybeReloadDB()
 	}
 
-	ipStr := getClientIP(req, mw.preferXForwardedForHeader)
+	ipStr := getClientIP(req, mw.ipHeader, mw.preferXForwardedForHeader)
 	private := isPrivateIP(ipStr)
 
 	var res *GeoIPResult
@@ -342,7 +351,12 @@ func boolToStr(b bool) string {
 	return "false"
 }
 
-func getClientIP(req *http.Request, preferXForwardedForHeader bool) string {
+func getClientIP(req *http.Request, ipHeader string, preferXForwardedForHeader bool) string {
+	if ipHeader != "" {
+		if ip := strings.TrimSpace(req.Header.Get(ipHeader)); net.ParseIP(ip) != nil {
+			return ip
+		}
+	}
 	if preferXForwardedForHeader {
 		if fwd := req.Header.Get("X-Forwarded-For"); fwd != "" {
 			return strings.TrimSpace(strings.SplitN(fwd, ",", 2)[0])

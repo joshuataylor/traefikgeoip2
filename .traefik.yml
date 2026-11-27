@@ -10,6 +10,7 @@ testData:
   dbPath: 'GeoLite2-Country.mmdb'
   dbType: ''
   preferXForwardedForHeader: false
+  ipHeader: ''
   privateIPCountry: 'XX'
   privateIPRegion: 'XX'
   privateIPCity: 'XX'
