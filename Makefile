@@ -13,8 +13,12 @@ lint:
 test:
 	go test -v -cover ./...
 
+# Drop geoip2's unsafe string conversion after vendoring, because yaegi
+# can't load unsafe (same as `just vendor`).
 vendor:
 	go mod vendor
+	perl -0pi -e 's/\n\t"unsafe"\n/\n/; s/return \*\(\*string\)\(unsafe\.Pointer\(&value\)\)/return string(value)/' vendor/github.com/IncSW/geoip2/common.go
+	! grep -rn '"unsafe"' vendor/
 
 yaegi:
 	yaegi run middleware.go

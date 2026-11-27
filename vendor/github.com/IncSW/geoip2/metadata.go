@@ -29,7 +29,7 @@ func readMetadata(buffer []byte) (*Metadata, error) {
 	}
 	var key []byte
 	metadata := &Metadata{}
-	for range metadataSize {
+	for i := uint(0); i < metadataSize; i++ {
 		key, offset, err = readMapKey(buffer, offset)
 		if err != nil {
 			return nil, err
