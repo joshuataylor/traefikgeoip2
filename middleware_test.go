@@ -17,12 +17,12 @@ const (
 	ValidAlternateIP = "188.193.88.200"
 	ValidIPNoCity    = "20.1.184.61"
 
-	cityDB      = "./GeoLite2-City.mmdb"
-	countryDB   = "./GeoLite2-Country.mmdb"
-	missingDB   = "./missing"
-	localhost   = "http://localhost"
-	portSuffix  = ":9999"
-	privateAddr = "10.0.0.1:9999"
+	cityDB        = "./GeoLite2-City.mmdb"
+	countryDB     = "./GeoLite2-Country.mmdb"
+	missingDB     = "./missing"
+	localhost     = "http://localhost"
+	portSuffix    = ":9999"
+	privateAddr   = "10.0.0.1:9999"
 	xForwardedFor = "X-Forwarded-For"
 )
 
