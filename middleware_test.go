@@ -283,6 +283,31 @@ func TestGeoIPIPHeaderFallsBackToRemoteAddr(t *testing.T) {
 	}
 }
 
+func TestClientSentHeadersAreReplaced(t *testing.T) {
+	cfg := mw.CreateConfig()
+	cfg.DBPath = cityDB
+	inst := newInstance(t, cfg)
+
+	headers := []string{
+		mw.CountryHeader, mw.RegionHeader, mw.RegionNameHeader, mw.CityHeader,
+		mw.PostalCodeHeader, mw.IPAddressHeader, mw.PrivateIPHeader,
+	}
+	req := httptest.NewRequest(http.MethodGet, localhost, nil)
+	req.RemoteAddr = ValidIP + portSuffix
+	for _, h := range headers {
+		req.Header.Add(h, "spoofed")
+		req.Header.Add(h, "spoofed-again")
+	}
+	inst.ServeHTTP(httptest.NewRecorder(), req)
+
+	for _, h := range headers {
+		if got := req.Header.Values(h); len(got) != 1 || strings.HasPrefix(got[0], "spoofed") {
+			t.Errorf("%s: client value not replaced: %q", h, got)
+		}
+	}
+	assertHeader(t, req, mw.CountryHeader, "DE")
+}
+
 // — Postal code ———————————————————————————————————————————————————————————————
 
 // TestPostalCodeCityDB verifies that a postal code header is present when using
