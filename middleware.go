@@ -3,6 +3,7 @@ package traefikgeoip2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -197,7 +198,11 @@ func (mw *TraefikGeoIP2) ServeHTTP(reqWr http.ResponseWriter, req *http.Request)
 			var err error
 			res, err = currentLookup(net.ParseIP(ipStr))
 			if err != nil {
-				log.Printf("[geoip2] lookup failed: ip=%s, err=%v", ipStr, err)
+				// An address the database doesn't cover is an ordinary result,
+				// and Traefik logs plugin output at ERR, so only log real errors.
+				if !errors.Is(err, geoip2.ErrNotFound) {
+					log.Printf("[geoip2] lookup failed: ip=%s, err=%v", ipStr, err)
+				}
 				res = &GeoIPResult{country: Unknown, region: Unknown, regionName: Unknown, city: Unknown, postalCode: Unknown}
 			}
 		}
