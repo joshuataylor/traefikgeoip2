@@ -158,8 +158,6 @@ func New(_ context.Context, next http.Handler, cfg *Config, name string) (http.H
 	mwInstance.lookup = lkup
 	mwInstance.dbModTime = modTime
 	mwInstance.lastChecked = time.Now()
-	log.Printf("[geoip2] DB loaded: db=%s, name=%s, modtime=%s",
-		cfg.DBPath, name, modTime.Format(time.RFC3339))
 
 	return mwInstance, nil
 }
@@ -292,6 +290,11 @@ func loadDB(dbPath, dbType string) (LookupGeoIP2, time.Time, error) {
 	}
 
 	dbCache[key] = &cachedDB{lookup: lkup, modTime: info.ModTime(), size: info.Size()}
+	// Only here, when the file is actually read: Traefik logs plugin output at
+	// ERR and rebuilds every instance on each configuration change, so a line
+	// per instance would repeat on every Docker container event.
+	log.Printf("[geoip2] DB loaded: db=%s, type=%s, modtime=%s",
+		dbPath, kind, info.ModTime().Format(time.RFC3339))
 
 	return lkup, info.ModTime(), nil
 }
